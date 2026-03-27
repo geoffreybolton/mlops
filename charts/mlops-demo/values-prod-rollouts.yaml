@@ -1,0 +1,17 @@
+rollouts:
+  enabled: true
+  steps:
+    - setWeight: 20
+    - pause: { duration: 30s }
+    - setWeight: 50
+    - pause: { duration: 60s }
+    - setWeight: 100
+  trafficRouting:
+    nginx:
+      enabled: true
+      stableIngress: ""  # default to generated Ingress name
+
+# Make sure Ingress is on and points to the nginx class used by ingress-nginx
+ingress:
+  enabled: true
+  className: nginx

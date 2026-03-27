@@ -1,0 +1,133 @@
+name: cd
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "charts/**"
+      - "app/**"
+      - "Dockerfile"
+      - ".github/workflows/cd.yml"
+  workflow_dispatch:
+    inputs:
+      cloud:
+        description: "Target cloud: gke | eks | aks"
+        required: false
+        default: "gke"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+  IMAGE_NAME: mlops-demo
+  IMAGE_TAG: ${{ github.sha }}
+  RELEASE_NAME: mlops-prod
+  NAMESPACE: mlops-prod
+  CLOUD: ${{ github.event.inputs.cloud || 'gke' }}
+
+jobs:
+  build_and_push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build_and_push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-helm@v4
+
+      # GKE
+      - uses: google-github-actions/auth@v2
+        if: env.CLOUD == 'gke'
+        with:
+          # Prefer Workload Identity Federation; or use credentials_json with a SA key
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_ID_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: env.CLOUD == 'gke'
+
+      - name: Get GKE kubeconfig
+        if: env.CLOUD == 'gke'
+        env:
+          GKE_CLUSTER: ${{ secrets.GKE_CLUSTER }}
+          GCP_REGION:  ${{ secrets.GCP_REGION }}
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+        run: |
+          gcloud components install gke-gcloud-auth-plugin -q || true
+          echo "USE_GKE_GCLOUD_AUTH_PLUGIN=True" >> $GITHUB_ENV
+          gcloud container clusters get-credentials "$GKE_CLUSTER" --region "$GCP_REGION" --project "$GCP_PROJECT"
+
+      # EKS
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: env.CLOUD == 'eks'
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Get EKS kubeconfig
+        if: env.CLOUD == 'eks'
+        env:
+          EKS_CLUSTER: ${{ secrets.EKS_CLUSTER }}
+          AWS_REGION:  ${{ secrets.AWS_REGION }}
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER" --region "$AWS_REGION"
+
+      # AKS
+      - uses: azure/login@v2
+        if: env.CLOUD == 'aks'
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}  # JSON from an AAD app registration
+
+      - uses: azure/aks-set-context@v4
+        if: env.CLOUD == 'aks'
+        with:
+          resource-group: ${{ secrets.AZ_RG }}
+          cluster-name:   ${{ secrets.AZ_AKS }}
+
+      # quick check
+      - name: kubectl quick check
+        run: |
+          kubectl cluster-info
+          kubectl get ns
+
+      - name: Helm upgrade/install
+        run: |
+          helm upgrade --install $RELEASE_NAME charts/mlops-demo \
+            --namespace $NAMESPACE --create-namespace \
+            -f charts/mlops-demo/values-prod.yaml \
+            -f charts/mlops-demo/values-prod-rollouts.yaml \
+            --set image.repository=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }} \
+            --set image.tag=${{ env.IMAGE_TAG }}
+
+      - name: Wait for app to become ready (auto-detect)
+        run: |
+          set -e
+          if kubectl -n "$NAMESPACE" get rollout "${RELEASE_NAME}-mlops-demo" >/dev/null 2>&1; then
+            echo "Detected Argo Rollout. Waiting on Rollout..."
+            kubectl -n "$NAMESPACE" rollout status rollout/${RELEASE_NAME}-mlops-demo --timeout=5m
+          else
+            echo "No Rollout found. Waiting on Deployment..."
+            kubectl -n "$NAMESPACE" rollout status deploy/${RELEASE_NAME}-mlops-demo --timeout=5m
+          fi

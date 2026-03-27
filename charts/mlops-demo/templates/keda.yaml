@@ -1,0 +1,39 @@
+{{- if .Values.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "mlops-demo.fullname" . }}
+  labels:
+    {{- include "mlops-demo.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: {{ if .Values.rollouts.enabled }}argoproj.io/v1alpha1{{ else }}apps/v1{{ end }}
+    kind: {{ if .Values.rollouts.enabled }}Rollout{{ else }}Deployment{{ end }}
+    name: {{ include "mlops-demo.fullname" . }}
+  minReplicaCount: {{ .Values.keda.minReplicaCount }}
+  maxReplicaCount: {{ .Values.keda.maxReplicaCount }}
+  pollingInterval: {{ .Values.keda.pollingInterval }}
+  cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.keda.prometheus.serverAddress | quote }}
+        query: {{ .Values.keda.prometheus.query | default "sum(rate(requests_total{endpoint=\"/predict\"}[1m]))" | quote }}
+        threshold: {{ .Values.keda.prometheus.threshold | default "30" | quote }}
+{{- if .Values.keda.authenticationRef.enabled }}
+      authenticationRef:
+        name: {{ default (printf "%s-keda-auth" (include "mlops-demo.fullname" .)) .Values.keda.authenticationRef.name }}
+{{- end }}
+---
+{{- if .Values.keda.authenticationRef.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ default (printf "%s-keda-auth" (include "mlops-demo.fullname" .)) .Values.keda.authenticationRef.name }}
+  labels:
+    {{- include "mlops-demo.labels" . | nindent 4 }}
+spec:
+  podIdentity:
+    provider: {{ .Values.keda.authenticationRef.provider | default "gcp" }}
+{{- end }}
+{{- end }}

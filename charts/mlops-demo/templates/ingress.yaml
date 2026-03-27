@@ -1,0 +1,44 @@
+{{- if .Values.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "mlops-demo.fullname" . }}
+  labels:
+    {{- include "mlops-demo.labels" . | nindent 4 }}
+  annotations:
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if and .Values.ingress.canary.enabled (not .Values.rollouts.enabled) }}
+    nginx.ingress.kubernetes.io/canary: "true"
+    {{- if .Values.ingress.canary.weight }}
+    nginx.ingress.kubernetes.io/canary-weight: "{{ .Values.ingress.canary.weight }}"
+    {{- end }}
+    {{- if .Values.ingress.canary.header }}
+    nginx.ingress.kubernetes.io/canary-by-header: "{{ .Values.ingress.canary.header }}"
+    {{- end }}
+    {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "mlops-demo.fullname" $ }}{{ if $.Values.rollouts.enabled }}{{ $.Values.rollouts.stableServiceSuffix }}{{ end }}
+                port:
+                  name: http
+          {{- end }}
+    {{- end }}
+  {{- if .Values.ingress.tls }}
+  tls:
+    {{- toYaml .Values.ingress.tls | nindent 4 }}
+  {{- end }}
+{{- end }}

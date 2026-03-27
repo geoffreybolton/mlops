@@ -1,0 +1,58 @@
+{{- if not .Values.rollouts.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mlops-demo.fullname" . }}
+  labels:
+    {{- include "mlops-demo.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "mlops-demo.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+{{- else }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mlops-demo.fullname" . }}{{ .Values.rollouts.stableServiceSuffix }}
+  labels:
+    {{- include "mlops-demo.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "mlops-demo.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mlops-demo.fullname" . }}{{ .Values.rollouts.canaryServiceSuffix }}
+  labels:
+    {{- include "mlops-demo.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "mlops-demo.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+{{- end }}

@@ -1,0 +1,9 @@
+# Common Helm ignores
+*.swp
+*.bak
+*.tmp
+*.orig
+.git/
+.github/
+.vscode/
+.DS_Store

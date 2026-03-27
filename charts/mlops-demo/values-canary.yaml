@@ -1,0 +1,34 @@
+# Canary overlay (deploy as a separate Helm release, e.g., mlops-canary)
+replicaCount: 1
+
+image:
+  repository: ghcr.io/REPLACE_ME/mlops-demo
+  tag: "canary"
+  pullPolicy: IfNotPresent
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 384Mi
+
+service:
+  type: ClusterIP
+
+# Enable Ingress with NGINX canary annotations.
+# Deploy *another* release (e.g., mlops-prod) with an identical host and base path,
+# and without canary annotations. NGINX will split traffic based on the canary rules.
+ingress:
+  enabled: true
+  className: ""
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: "10"   # send ~10% traffic to canary
+  hosts:
+    - host: api.mlops-demo.local   # must match the stable release host
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []

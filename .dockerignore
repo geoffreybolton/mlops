@@ -1,0 +1,14 @@
+__pycache__/
+.venv/
+*.pyc
+*.pyo
+*.pyd
+*.log
+dist/
+build/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+.git/
+tests/
+.github/

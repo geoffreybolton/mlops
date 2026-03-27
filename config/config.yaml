@@ -1,0 +1,17 @@
+random_state: 42
+test_size: 0.2
+
+model:
+  type: logistic_regression
+  max_iter: 200
+
+promotion:
+  metric: accuracy
+  # require at least this absolute accuracy to be considered for prod
+  absolute_threshold: 0.85
+  # and also be at least this much better than the current prod model
+  min_improvement: 0.001
+
+paths:
+  artifacts_dir: artifacts
+  production_model: artifacts/production/model.joblib

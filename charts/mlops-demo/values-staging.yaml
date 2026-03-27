@@ -1,0 +1,29 @@
+# Staging overlay
+replicaCount: 1
+
+image:
+  repository: ghcr.io/REPLACE_ME/mlops-demo
+  tag: "staging"
+  pullPolicy: IfNotPresent
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 384Mi
+
+service:
+  type: ClusterIP
+
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  hosts:
+    - host: staging.mlops-demo.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []

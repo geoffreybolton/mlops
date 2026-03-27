@@ -1,0 +1,24 @@
+1. Get the application URL:
+{{- if .Values.ingress.enabled }}
+  Your app is available via Ingress:
+  http(s)://{{ (index .Values.ingress.hosts 0).host }}{{ (index (index .Values.ingress.hosts 0).paths 0).path }}
+{{- else if eq .Values.service.type "LoadBalancer" }}
+  Watch the external IP:
+    kubectl get svc -n {{ .Release.Namespace }} {{ include "mlops-demo.fullname" . }} -w
+{{- else }}
+  Port-forward to your service:
+  {{- if .Values.rollouts.enabled }}
+    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mlops-demo.fullname" . }}-stable 8000:8000
+  {{- else }}
+    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mlops-demo.fullname" . }} 8000:8000
+  {{- end }}
+  Then visit:
+    http://127.0.0.1:8000/docs
+{{- end }}
+
+2. Try a prediction:
+  curl -X POST http://<host>:<port>/predict -H "content-type: application/json" -d '{"sepal_length":5.1,"sepal_width":3.5,"petal_length":1.4,"petal_width":0.2}'
+
+3. Health/Metrics:
+  GET /health   -> {"status":"ok", ...}
+  GET /metrics  -> Prometheus metrics

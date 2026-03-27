@@ -1,0 +1,115 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/REPLACE_ME/mlops-demo
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+
+podSecurityContext:
+  enabled: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  runAsNonRoot: true
+
+securityContext:
+  enabled: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 8000
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8000"
+    prometheus.io/path: "/metrics"
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+env: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: mlops-demo.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    namespace: ""
+    interval: 15s
+    scrapeTimeout: 10s
+    additionalLabels: {}
+
+
+# KEDA-based autoscaling (alternative to built-in HPA).
+# If enabled, consider setting autoscaling.enabled: false to avoid conflicting HPAs.
+keda:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  pollingInterval: 10
+  cooldownPeriod: 60
+  targetQPS: "5"   # scale up when QPS of /predict over 1m exceeds this
+  # Prometheus server address (ClusterIP/URL for your Prometheus)
+  prometheus:
+    serverAddress: "http://prometheus-server.monitoring.svc:9090"
+    # Optional: custom query. Default uses rate(requests_total[1m]).
+    # query: "sum(rate(requests_total{endpoint=\"/predict\",method=\"POST\"}[1m]))"
+  # Optional: reference to a TriggerAuthentication for Prometheus auth
+  # authRef: "prom-auth"
+
+
+rollouts:
+  enabled: false
+  # Canary steps for progressive delivery
+  steps:
+    - setWeight: 20
+    - pause: { duration: 30s }
+    - setWeight: 50
+    - pause: { duration: 60s }
+    - setWeight: 100
+  trafficRouting:
+    nginx:
+      enabled: true
+      # When empty, chart will use the generated ingress name
+      stableIngress: ""
+  stableServiceSuffix: "-stable"
+  canaryServiceSuffix: "-canary"

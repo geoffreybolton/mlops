@@ -1,0 +1,68 @@
+suite: deployment defaults
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/hpa.yaml
+  - templates/keda.yaml
+tests:
+  - it: renders Deployment with securityContext and port 8000
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: includes Prometheus annotations on Service
+    template: templates/service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["prometheus.io/scrape"]
+          value: "true"
+      - equal:
+          path: spec.ports[0].port
+          value: 8000
+
+  - it: renders HPA when autoscaling enabled and KEDA disabled
+    set:
+      autoscaling.enabled: true
+      keda.enabled: false
+    template: templates/hpa.yaml
+    asserts:
+      - isKind:
+          of: HorizontalPodAutoscaler
+
+  - it: does not render HPA when KEDA enabled
+    set:
+      autoscaling.enabled: true
+      keda.enabled: true
+    template: templates/hpa.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders KEDA ScaledObject when KEDA enabled
+    set:
+      keda.enabled: true
+    template: templates/keda.yaml
+    asserts:
+      - isKind:
+          of: ScaledObject
+
+  - it: ingresses canary annotations when enabled
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.canary.enabled: true
+      ingress.canary.weight: 25
+    template: templates/ingress.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/canary"]
+          value: "true"
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/canary-weight"]
+          value: "25"
